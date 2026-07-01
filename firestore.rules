@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // -------------------------------------------------------------
+    // PRINTERS & HELPERS
+    // -------------------------------------------------------------
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    function incoming() {
+      return request.resource.data;
+    }
+    
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // -------------------------------------------------------------
+    // ENTITY VALIDATION
+    // -------------------------------------------------------------
+
+    function isValidUser(user) {
+      return user.keys().hasAll(['id', 'name', 'email']) &&
+             user.id == request.auth.uid &&
+             user.name is string && user.name.size() > 0 && user.name.size() < 100 &&
+             user.email is string && user.email.size() > 5 && user.email.size() < 100;
+    }
+
+    function isValidAuction(auction) {
+      return auction.keys().hasAll(['sellerId', 'title', 'startingPrice', 'reservePrice', 'status', 'endTime']) &&
+             auction.sellerId == request.auth.uid &&
+             auction.title is string && auction.title.size() > 0 && auction.title.size() < 200 &&
+             auction.startingPrice is number && auction.startingPrice >= 0 &&
+             auction.reservePrice is number && auction.reservePrice >= auction.startingPrice &&
+             auction.status in ['active', 'sold', 'ended'] &&
+             auction.endTime is timestamp;
+    }
+
+    function isValidBid(bid) {
+      return bid.keys().hasAll(['auctionId', 'bidderId', 'bidderName', 'amount', 'createdAt']) &&
+             bid.bidderId == request.auth.uid &&
+             bid.amount is number &&
+             bid.createdAt == request.time;
+    }
+
+    // -------------------------------------------------------------
+    // DEFAULT DENY
+    // -------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------
+    // USERS COLLECTION
+    // -------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL']);
+    }
+
+    // -------------------------------------------------------------
+    // AUCTIONS COLLECTION
+    // -------------------------------------------------------------
+    match /auctions/{auctionId} {
+      allow get, list: if true; // Public browsing
+      
+      allow create: if isSignedIn() && isValidAuction(incoming()) && 
+                    incoming().status == 'active' &&
+                    incoming().sellerId == request.auth.uid;
+      
+      allow update: if isSignedIn() && (
+        // Seller actions: cancel or edit before bids
+        (isOwner(existing().sellerId) && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'status', 'endTime'])) ||
+        
+        // System activity: Bid placement (Client will update currentBid and highestBidderId)
+        (incoming().diff(existing()).affectedKeys().hasAll(['currentBid', 'highestBidderId']) &&
+         incoming().currentBid > existing().currentBid &&
+         incoming().highestBidderId == request.auth.uid &&
+         (existing().status == 'active'))
+      );
+      
+      allow delete: if false; // Prefer status = 'deleted'
+    }
+
+    // -------------------------------------------------------------
+    // BIDS SUB-COLLECTION
+    // -------------------------------------------------------------
+    match /auctions/{auctionId}/bids/{bidId} {
+      allow list: if true;
+      allow get: if isSignedIn();
+      
+      allow create: if isSignedIn() && 
+                    isValidBid(incoming()) &&
+                    incoming().auctionId == auctionId &&
+                    // Ensure the bid is actually higher than current auction price
+                    incoming().amount > get(/databases/$(database)/documents/auctions/$(auctionId)).data.currentBid &&
+                    // Ensure auction is active
+                    get(/databases/$(database)/documents/auctions/$(auctionId)).data.status == 'active';
+    }
+  }
+}

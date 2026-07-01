@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["free", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email"]
+    },
+    "Auction": {
+      "title": "Auction",
+      "description": "An auction item listing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "startingPrice": { "type": "number" },
+        "reservePrice": { "type": "number", "description": "The amount at which the item automatically sells" },
+        "currentBid": { "type": "number" },
+        "highestBidderId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "sold", "ended"] },
+        "endTime": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "title", "startingPrice", "reservePrice", "status", "endTime"]
+    },
+    "Bid": {
+      "title": "Bid",
+      "description": "A bid record on an auction",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "auctionId": { "type": "string" },
+        "bidderId": { "type": "string" },
+        "bidderName": { "type": "string" },
+        "amount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["auctionId", "bidderId", "amount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/auctions/{auctionId}": {
+      "schema": "Auction",
+      "description": "Main auction listings"
+    },
+    "/auctions/{auctionId}/bids/{bidId}": {
+      "schema": "Bid",
+      "description": "Sub-collection of bids for a specific auction"
+    }
+  }
+}

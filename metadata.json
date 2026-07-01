@@ -1,0 +1,7 @@
+{
+  "name": "BidMaster",
+  "description": "A real-time bidding and auction platform where users can upload item photos and sell when bids reach a target amount.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
